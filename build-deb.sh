@@ -38,4 +38,4 @@ ET.parse(sys.argv[1])
 PY
 
 dpkg-deb --root-owner-group --build \
-    "$STAGE" "$OUT/syslinuxos-network-diagnostics_0.2.0_all.deb"
+    "$STAGE" "$OUT/syslinuxos-network-diagnostics_0.2.1_all.deb"

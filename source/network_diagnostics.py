@@ -14,8 +14,9 @@ sys.dont_write_bytecode = True
 import gi
 
 gi.require_version('Gdk', '3.0')
+gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 from diagnostics import DEADLINE, DNS_DEADLINE, FAMILIES, MAX_LINE, MAX_OUTPUT, PHASES, STAGES, parse_event, validate_host
 from messages import describe, family_result, make_report, overall_result, tr
@@ -38,9 +39,13 @@ class DiagnosticWindow(Gtk.Window):
         self.started = 0
 
         self.icon_path = self.find_icon_path()
+        self.icon_pixbuf = None
         if self.icon_path:
             try:
-                self.set_icon_from_file(self.icon_path)
+                self.icon_pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    self.icon_path, 52, 52, True,
+                )
+                self.set_icon(self.icon_pixbuf)
             except GLib.Error:
                 self.set_icon_name('syslinuxos-network-diagnostics')
         else:
@@ -50,9 +55,8 @@ class DiagnosticWindow(Gtk.Window):
         self.add(outer)
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-        if self.icon_path:
-            app_icon = Gtk.Image.new_from_file(self.icon_path)
-            app_icon.set_pixel_size(52)
+        if self.icon_pixbuf:
+            app_icon = Gtk.Image.new_from_pixbuf(self.icon_pixbuf)
         else:
             app_icon = Gtk.Image.new_from_icon_name('network-wired', Gtk.IconSize.DIALOG)
             app_icon.set_pixel_size(48)
@@ -106,7 +110,6 @@ class DiagnosticWindow(Gtk.Window):
         self.start_button.set_can_default(True)
         self.start_button.connect('clicked', self.on_start)
         actions.pack_start(self.start_button, False, False, 0)
-        self.start_button.grab_default()
         self.cancel_button = Gtk.Button(label=tr('cancel'))
         self.cancel_button.connect('clicked', self.on_cancel)
         self.cancel_button.set_sensitive(False)
@@ -117,6 +120,7 @@ class DiagnosticWindow(Gtk.Window):
         actions.pack_end(self.preview_button, False, False, 0)
         target_panel.pack_start(actions, False, False, 0)
         outer.pack_start(target_panel, False, False, 0)
+        self.start_button.grab_default()
 
         self.status = Gtk.Label(label=tr('idle'), xalign=0)
         self.status.get_style_context().add_class('diagnostics-status')
