@@ -1,10 +1,11 @@
 Package: syslinuxos-network-diagnostics
-Version: 0.2.1
+Version: 0.2.3
 Section: net
 Priority: optional
 Architecture: all
 Maintainer: Franco Conidi <fconidi@gmail.com>
-Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-3.0, iproute2, ca-certificates
+Homepage: https://github.com/fconidi/syslinuxos-network-diagnostics
+Depends: python3 (>= 3.11), python3-gi, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, iproute2, ca-certificates
 Description: Guided network connection diagnostics for SysLinuxOS
  Checks name resolution, route, TCP connectivity and optional TLS for one
  target at a time. Shows the evidence and can export a locally redacted report.

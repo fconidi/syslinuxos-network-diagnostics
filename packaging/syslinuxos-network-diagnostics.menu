@@ -2,6 +2,7 @@
  "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
 <Menu>
   <Name>Applications</Name>
+  <!-- The desktop category also places the app in the Networking menu. -->
   <Menu>
     <Name>SysLinuxOS Tools</Name>
     <Include>

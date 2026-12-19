@@ -1,6 +1,7 @@
 """User-facing strings and redacted report generation."""
 
 import locale
+import os
 
 
 STRINGS = {
@@ -79,8 +80,16 @@ STRINGS = {
 
 
 def tr(key):
-    language = locale.getlocale()[0] or ''
-    return STRINGS[key][int(language.lower().startswith('it'))]
+    language = os.environ.get('LANGUAGE', '').split(':', 1)[0].strip()
+    if not language:
+        language = next((os.environ.get(name, '').strip() for name in
+                         ('LC_ALL', 'LC_MESSAGES', 'LANG') if os.environ.get(name)), '')
+    if not language:
+        try:
+            language = locale.getlocale(locale.LC_MESSAGES)[0] or ''
+        except ValueError:
+            language = ''
+    return STRINGS[key][int(language.lower().replace('-', '_').startswith('it'))]
 
 
 def describe(status, detail='none'):
@@ -96,7 +105,7 @@ def family_result(states, family):
         return address
     if 'cancelled' in (route, tcp, tls):
         return 'cancelled'
-    if 'timeout' in (tcp, tls):
+    if 'timeout' in (tcp, tls) or (route == 'timeout' and tcp == 'skipped'):
         return 'timeout'
     if tcp == 'success' and tls == 'failure':
         return 'partial'

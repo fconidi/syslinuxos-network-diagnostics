@@ -52,6 +52,14 @@ def validate_host(host):
     return None
 
 
+def tls_server_name(host):
+    """Normalize the certificate identity and SNI value for a validated host."""
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        return host.removesuffix('.')
+
+
 def parse_event(line):
     """Accept only known event types and scalar vocabulary."""
     if len(line) > MAX_LINE:
@@ -124,7 +132,7 @@ def query_route(family, address):
     emit(family, 'route', 'running')
     try:
         result = subprocess.run(
-            ['/usr/bin/ip', '-j', '-4' if family == 'ipv4' else '-6', 'route', 'get', str(address)],
+            ['ip', '-j', '-4' if family == 'ipv4' else '-6', 'route', 'get', str(address)],
             capture_output=True, timeout=1, check=False,
             env={'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'},
         )
@@ -146,7 +154,7 @@ def query_route(family, address):
     except (ValueError, UnicodeError):
         routes = None
     if not isinstance(routes, list) or not any(
-        isinstance(route, dict) and isinstance(route.get('dev'), str)
+        isinstance(route, dict) and isinstance(route.get('dev'), str) and route['dev']
         for route in routes
     ):
         emit(family, 'route', 'unavailable', 'route_unavailable')
@@ -169,7 +177,7 @@ def check_tcp_tls(family, host, port, use_tls, address, scope):
             emit(family, 'tls', 'running')
             try:
                 context = ssl.create_default_context()
-                with context.wrap_socket(connection, server_hostname=host):
+                with context.wrap_socket(connection, server_hostname=tls_server_name(host)):
                     emit(family, 'tls', 'success')
             except ssl.SSLCertVerificationError:
                 emit(family, 'tls', 'failure', 'verification_error')

@@ -1,0 +1,30 @@
+.TH SYSLINUXOS-NETWORK-DIAGNOSTICS 1 "19 December 2026" "SysLinuxOS Network Diagnostics 0.2.3" "User Commands"
+.SH NAME
+syslinuxos-network-diagnostics \- inspect DNS, routing, TCP and TLS connectivity
+.SH SYNOPSIS
+.B syslinuxos-network-diagnostics
+.SH DESCRIPTION
+.B syslinuxos-network-diagnostics
+opens a graphical tool for checking one hostname or IP address and port.
+It reports the system resolver result, selected route, TCP connection and
+optional TLS certificate verification for at most one IPv4 and one IPv6
+address.
+.PP
+The app does not change network settings, use a browser proxy, or require
+administrator privileges. TLS certificate verification is not bypassed.
+.SH MENUS
+The app is available from the SysLinuxOS Tools and Networking menus.
+.SH REPORTS
+The Markdown report omits destination names, IP addresses, interface names,
+certificate details and raw error text. It includes the selected port, TLS
+setting, address class and normalized check results. The app does not keep a
+report history or send reports to a service.
+.SH LIMITATIONS
+Only the first returned IPv4 and IPv6 addresses are checked. Other addresses
+are untested. Route lookup reflects the local routing context. Proxy settings
+or a captive portal can make browser results differ. A timeout does not
+identify its cause.
+.SH AUTHOR
+Franco Conidi <fconidi@gmail.com>.
+.SH COPYRIGHT
+Copyright \(co 2026 Franco Conidi. Licensed under GPL-3.0-only.

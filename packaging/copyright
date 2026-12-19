@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: SysLinuxOS Network Diagnostics
+Source: https://github.com/fconidi/syslinuxos-network-diagnostics
+
+Files: *
+Copyright: 2026 Franco Conidi
+License: GPL-3.0-only
+ This package is licensed under version 3 of the GNU General Public License only.
+ On Debian systems, the complete license text is available at
+ /usr/share/common-licenses/GPL-3.

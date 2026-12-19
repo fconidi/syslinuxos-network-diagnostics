@@ -127,9 +127,12 @@ class DiagnosticWindow(Gtk.Window):
         self.status.set_line_wrap(True)
         self.set_status_style(self.status, 'neutral')
         self.progress = Gtk.ProgressBar()
-        self.progress.set_show_text(True)
+        self.progress.set_show_text(False)
         self.progress.set_hexpand(True)
-        self.progress.set_text(tr('checks_complete').format(0, len(STAGES)))
+        self.progress_count = Gtk.Label(
+            label=tr('checks_complete').format(0, len(STAGES)), xalign=0.5
+        )
+        self.progress_count.get_style_context().add_class('diagnostics-progress-count')
 
         results_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         results_panel.set_border_width(16)
@@ -139,7 +142,11 @@ class DiagnosticWindow(Gtk.Window):
         results_panel.pack_start(results_title, False, False, 0)
         status_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         status_row.pack_start(self.status, False, False, 0)
-        status_row.pack_start(self.progress, True, True, 0)
+        progress_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        progress_column.set_hexpand(True)
+        progress_column.pack_start(self.progress_count, False, False, 0)
+        progress_column.pack_start(self.progress, False, False, 0)
+        status_row.pack_start(progress_column, True, True, 0)
         results_panel.pack_start(status_row, False, False, 0)
 
         self.table = Gtk.Grid(column_spacing=24, row_spacing=12)
@@ -290,7 +297,7 @@ class DiagnosticWindow(Gtk.Window):
             self.set_status_style(label, result)
         complete = sum(status not in ('pending', 'running') for status, _ in self.states.values())
         self.progress.set_fraction(complete / len(STAGES))
-        self.progress.set_text(tr('checks_complete').format(complete, len(STAGES)))
+        self.progress_count.set_text(tr('checks_complete').format(complete, len(STAGES)))
 
     def apply_event(self, event):
         if self.done:
@@ -466,6 +473,7 @@ def main():
         }
         .diagnostics-row-label { color: #263d58; font-weight: 600; }
         .diagnostics-status { font-weight: 700; }
+        .diagnostics-progress-count { color: #142e57; font-size: 9pt; }
         .diagnostics-state-success { color: #176b45; font-weight: 700; }
         .diagnostics-state-failure { color: #a52a2a; font-weight: 700; }
         .diagnostics-state-partial { color: #805500; font-weight: 700; }
