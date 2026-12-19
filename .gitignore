@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+*.deb
+build/
+dist/
+.venv/
+venv/

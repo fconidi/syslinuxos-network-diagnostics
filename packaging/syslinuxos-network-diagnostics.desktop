@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=SysLinuxOS Network Diagnostics
+Name[it]=SysLinuxOS Diagnostica di rete
+Comment=Find where a network connection fails
+Comment[it]=Individua dove si interrompe una connessione di rete
+Exec=syslinuxos-network-diagnostics
+Icon=syslinuxos-network-diagnostics
+Terminal=false
+Categories=Network;X-SysLinuxOS-Networking;
+Keywords=network;diagnostics;DNS;route;TCP;TLS;
+Keywords[it]=rete;diagnostica;DNS;instradamento;TCP;TLS;
+StartupNotify=true

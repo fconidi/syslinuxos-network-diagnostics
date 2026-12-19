@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 /usr/lib/syslinuxos-network-diagnostics/network_diagnostics.py "$@"
