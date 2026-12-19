@@ -24,9 +24,8 @@ from messages import describe, family_result, make_report, overall_result, tr
 class DiagnosticWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title=tr('title'))
-        self.set_border_width(20)
-        self.set_default_size(710, 570)
-        self.set_icon_name('syslinuxos-network-diagnostics')
+        self.set_border_width(22)
+        self.set_default_size(760, 650)
         self.connect('delete-event', self.on_close)
         self.connect('destroy', Gtk.main_quit)
         self.process = None
@@ -38,19 +37,50 @@ class DiagnosticWindow(Gtk.Window):
         self.done = False
         self.started = 0
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.icon_path = self.find_icon_path()
+        if self.icon_path:
+            try:
+                self.set_icon_from_file(self.icon_path)
+            except GLib.Error:
+                self.set_icon_name('syslinuxos-network-diagnostics')
+        else:
+            self.set_icon_name('syslinuxos-network-diagnostics')
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         self.add(outer)
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        if self.icon_path:
+            app_icon = Gtk.Image.new_from_file(self.icon_path)
+            app_icon.set_pixel_size(52)
+        else:
+            app_icon = Gtk.Image.new_from_icon_name('network-wired', Gtk.IconSize.DIALOG)
+            app_icon.set_pixel_size(48)
+        header.pack_start(app_icon, False, False, 0)
+        heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         title = Gtk.Label(label=tr('title'), xalign=0)
         title.get_style_context().add_class('diagnostics-title')
-        outer.pack_start(title, False, False, 0)
         intro = Gtk.Label(label=tr('intro'), xalign=0)
         intro.set_line_wrap(True)
-        outer.pack_start(intro, False, False, 0)
+        intro.set_max_width_chars(92)
+        intro.get_style_context().add_class('diagnostics-intro')
+        heading.pack_start(title, False, False, 0)
+        heading.pack_start(intro, False, False, 0)
+        header.pack_start(heading, True, True, 0)
+        outer.pack_start(header, False, False, 0)
 
-        inputs = Gtk.Grid(column_spacing=12, row_spacing=6)
-        outer.pack_start(inputs, False, False, 0)
+        target_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        target_panel.set_border_width(16)
+        target_panel.get_style_context().add_class('diagnostics-panel')
+        target_title = Gtk.Label(label=tr('target_section'), xalign=0)
+        target_title.get_style_context().add_class('diagnostics-section-title')
+        target_panel.pack_start(target_title, False, False, 0)
+
+        inputs = Gtk.Grid(column_spacing=14, row_spacing=6)
         self.host = Gtk.Entry(hexpand=True)
+        self.host.set_max_length(254)
         self.host.set_activates_default(True)
+        self.host.set_placeholder_text(tr('host_placeholder'))
         self.port = Gtk.Entry(width_chars=7)
         self.port.set_text('443')
         self.port.set_input_purpose(Gtk.InputPurpose.DIGITS)
@@ -63,14 +93,14 @@ class DiagnosticWindow(Gtk.Window):
         self.port_label = Gtk.Label.new_with_mnemonic(tr('port'))
         self.port_label.set_mnemonic_widget(self.port)
         self.port_label.set_xalign(0)
-        inputs.attach(self.host_label, 0, 0, 1, 1)
-        inputs.attach(self.host, 0, 1, 1, 1)
-        inputs.attach(self.port_label, 1, 0, 1, 1)
-        inputs.attach(self.port, 1, 1, 1, 1)
-        inputs.attach(self.use_tls, 2, 1, 1, 1)
+        inputs.attach(self.host_label, 0, 0, 2, 1)
+        inputs.attach(self.port_label, 2, 0, 1, 1)
+        inputs.attach(self.host, 0, 1, 2, 1)
+        inputs.attach(self.port, 2, 1, 1, 1)
+        inputs.attach(self.use_tls, 0, 2, 3, 1)
+        target_panel.pack_start(inputs, False, False, 0)
 
         actions = Gtk.Box(spacing=8)
-        outer.pack_start(actions, False, False, 0)
         self.start_button = Gtk.Button(label=tr('start'))
         self.start_button.get_style_context().add_class('suggested-action')
         self.start_button.set_can_default(True)
@@ -85,47 +115,93 @@ class DiagnosticWindow(Gtk.Window):
         self.preview_button.connect('clicked', self.show_preview)
         self.preview_button.set_sensitive(False)
         actions.pack_end(self.preview_button, False, False, 0)
+        target_panel.pack_start(actions, False, False, 0)
+        outer.pack_start(target_panel, False, False, 0)
 
         self.status = Gtk.Label(label=tr('idle'), xalign=0)
         self.status.get_style_context().add_class('diagnostics-status')
         self.status.set_line_wrap(True)
-        outer.pack_start(self.status, False, False, 0)
+        self.set_status_style(self.status, 'neutral')
         self.progress = Gtk.ProgressBar()
-        outer.pack_start(self.progress, False, False, 0)
+        self.progress.set_show_text(True)
+        self.progress.set_hexpand(True)
+        self.progress.set_text(tr('checks_complete').format(0, len(STAGES)))
 
-        self.table = Gtk.Grid(column_spacing=18, row_spacing=10)
+        results_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        results_panel.set_border_width(16)
+        results_panel.get_style_context().add_class('diagnostics-panel')
+        results_title = Gtk.Label(label=tr('results_section'), xalign=0)
+        results_title.get_style_context().add_class('diagnostics-section-title')
+        results_panel.pack_start(results_title, False, False, 0)
+        status_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        status_row.pack_start(self.status, False, False, 0)
+        status_row.pack_start(self.progress, True, True, 0)
+        results_panel.pack_start(status_row, False, False, 0)
+
+        self.table = Gtk.Grid(column_spacing=24, row_spacing=12)
         self.table.get_style_context().add_class('diagnostics-table')
-        outer.pack_start(self.table, True, True, 0)
+        results_panel.pack_start(self.table, True, True, 0)
         self.result_labels = {}
         self.family_labels = {}
-        self.table.attach(Gtk.Label(label=tr('stage'), xalign=0), 0, 0, 1, 1)
+        stage_heading = Gtk.Label(label=tr('stage'), xalign=0)
+        stage_heading.get_style_context().add_class('diagnostics-column-header')
+        self.table.attach(stage_heading, 0, 0, 1, 1)
         for column, family in enumerate(FAMILIES, 1):
             header = Gtk.Label(label=tr(family), xalign=0)
-            header.get_style_context().add_class('diagnostics-heading')
+            header.get_style_context().add_class('diagnostics-column-header')
             self.table.attach(header, column, 0, 1, 1)
-        self.table.attach(Gtk.Label(label=tr('dns'), xalign=0), 0, 1, 1, 1)
+        dns_heading = Gtk.Label(label=tr('dns'), xalign=0)
+        dns_heading.get_style_context().add_class('diagnostics-row-label')
+        self.table.attach(dns_heading, 0, 1, 1, 1)
         dns = self.result_label()
         self.table.attach(dns, 1, 1, 2, 1)
         self.result_labels[('global', 'dns')] = dns
         for row, phase in enumerate(PHASES, 2):
-            self.table.attach(Gtk.Label(label=tr(phase), xalign=0), 0, row, 1, 1)
+            row_label = Gtk.Label(label=tr(phase), xalign=0)
+            row_label.get_style_context().add_class('diagnostics-row-label')
+            self.table.attach(row_label, 0, row, 1, 1)
             for column, family in enumerate(FAMILIES, 1):
                 label = self.result_label()
                 self.table.attach(label, column, row, 1, 1)
                 self.result_labels[(family, phase)] = label
-        self.table.attach(Gtk.Label(label=tr('result'), xalign=0), 0, 6, 1, 1)
+        result_heading = Gtk.Label(label=tr('result'), xalign=0)
+        result_heading.get_style_context().add_class('diagnostics-row-label')
+        self.table.attach(result_heading, 0, 6, 1, 1)
         for column, family in enumerate(FAMILIES, 1):
             label = self.result_label()
-            label.get_style_context().add_class('diagnostics-heading')
             self.table.attach(label, column, 6, 1, 1)
             self.family_labels[family] = label
+        outer.pack_start(results_panel, True, True, 0)
 
         note = Gtk.Label(label=tr('limitations'), xalign=0)
         note.set_line_wrap(True)
         note.set_max_width_chars(90)
-        note.get_style_context().add_class('dim-label')
+        note.get_style_context().add_class('diagnostics-note')
         outer.pack_end(note, False, False, 0)
         self.host.grab_focus()
+
+    @staticmethod
+    def find_icon_path():
+        candidates = (
+            '/usr/share/pixmaps/syslinuxos-network-diagnostics.png',
+            os.path.join(os.path.dirname(__file__), '..', 'images', 'syslinuxos-network-diagnostics.png'),
+        )
+        return next((os.path.abspath(path) for path in candidates if os.path.isfile(path)), None)
+
+    @staticmethod
+    def set_status_style(widget, status):
+        styles = ('success', 'failure', 'partial', 'running', 'neutral')
+        context = widget.get_style_context()
+        for style in styles:
+            context.remove_class('diagnostics-state-' + style)
+        style = {
+            'success': 'success',
+            'failure': 'failure',
+            'timeout': 'failure',
+            'partial': 'partial',
+            'running': 'running',
+        }.get(status, 'neutral')
+        context.add_class('diagnostics-state-' + style)
 
     @staticmethod
     def result_label():
@@ -179,6 +255,7 @@ class DiagnosticWindow(Gtk.Window):
         self.done = False
         self.started = time.monotonic()
         self.status.set_text(tr('running'))
+        self.set_status_style(self.status, 'running')
         self.set_running(True)
         self.refresh()
         try:
@@ -200,11 +277,16 @@ class DiagnosticWindow(Gtk.Window):
 
     def refresh(self):
         for stage, label in self.result_labels.items():
-            label.set_text(describe(*self.states[stage]))
+            state, detail = self.states[stage]
+            label.set_text(describe(state, detail))
+            self.set_status_style(label, state)
         for family, label in self.family_labels.items():
-            label.set_text(tr(family_result(self.states, family)))
+            result = family_result(self.states, family)
+            label.set_text(tr(result))
+            self.set_status_style(label, result)
         complete = sum(status not in ('pending', 'running') for status, _ in self.states.values())
         self.progress.set_fraction(complete / len(STAGES))
+        self.progress.set_text(tr('checks_complete').format(complete, len(STAGES)))
 
     def apply_event(self, event):
         if self.done:
@@ -293,6 +375,7 @@ class DiagnosticWindow(Gtk.Window):
                     self.states[stage] = (state, 'none')
         self.outcome = message or outcome
         self.status.set_text(tr(self.outcome))
+        self.set_status_style(self.status, 'unavailable' if message else outcome)
         self.refresh()
         self.set_running(False)
 
@@ -362,9 +445,31 @@ class DiagnosticWindow(Gtk.Window):
 def main():
     provider = Gtk.CssProvider()
     provider.load_from_data(b'''
-        .diagnostics-title { font-size: 19pt; font-weight: bold; color: #2467b5; }
-        .diagnostics-heading { font-weight: bold; }
-        .diagnostics-status { font-weight: bold; }
+        window { background-color: #f3f6fb; color: #1d2b3d; }
+        .diagnostics-title { font-size: 19pt; font-weight: 700; color: #142e57; }
+        .diagnostics-intro { color: #40546d; }
+        .diagnostics-panel {
+            background-color: #ffffff;
+            border: 1px solid #d5deeb;
+            border-radius: 12px;
+        }
+        .diagnostics-section-title { color: #142e57; font-size: 12pt; font-weight: 700; }
+        .diagnostics-column-header {
+            color: #40546d;
+            font-weight: 700;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #d5deeb;
+        }
+        .diagnostics-row-label { color: #263d58; font-weight: 600; }
+        .diagnostics-status { font-weight: 700; }
+        .diagnostics-state-success { color: #176b45; font-weight: 700; }
+        .diagnostics-state-failure { color: #a52a2a; font-weight: 700; }
+        .diagnostics-state-partial { color: #805500; font-weight: 700; }
+        .diagnostics-state-running { color: #1e5da4; font-weight: 700; }
+        .diagnostics-state-neutral { color: #52657c; }
+        .diagnostics-note { color: #40546d; font-size: 9pt; }
+        progressbar trough { background-color: #dfe8f3; border-radius: 5px; min-height: 8px; }
+        progressbar progress { background-color: #2467b5; border-radius: 5px; }
     ''')
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     window = DiagnosticWindow()

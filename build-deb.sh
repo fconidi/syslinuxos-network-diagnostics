@@ -16,8 +16,8 @@ while IFS= read -r -d '' source_file; do
     install -Dm644 "$source_file" \
         "$STAGE/usr/lib/syslinuxos-network-diagnostics/$(basename "$source_file")"
 done < <(find "$HERE/source" -maxdepth 1 -type f -name '*.py' -print0 | sort -z)
-install -Dm644 "$HERE/images/syslinuxos-network-diagnostics.svg" \
-    "$STAGE/usr/share/icons/hicolor/scalable/apps/syslinuxos-network-diagnostics.svg"
+install -Dm644 "$HERE/images/syslinuxos-network-diagnostics.png" \
+    "$STAGE/usr/share/pixmaps/syslinuxos-network-diagnostics.png"
 install -Dm644 "$HERE/packaging/syslinuxos-network-diagnostics.desktop" \
     "$STAGE/usr/share/applications/syslinuxos-network-diagnostics.desktop"
 install -Dm644 "$HERE/packaging/syslinuxos-network-diagnostics.menu" \
@@ -38,4 +38,4 @@ ET.parse(sys.argv[1])
 PY
 
 dpkg-deb --root-owner-group --build \
-    "$STAGE" "$OUT/syslinuxos-network-diagnostics_0.1.1_all.deb"
+    "$STAGE" "$OUT/syslinuxos-network-diagnostics_0.2.0_all.deb"
