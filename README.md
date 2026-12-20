@@ -6,7 +6,7 @@ system, TCP connectivity and optional TLS verification. It does not change
 network settings or require administrator privileges.
 
 The app contacts the system resolver and opens a direct connection only after
-you select **Start diagnosis**. It does not use a browser proxy. Results can
+you select **Start diagnostics**. It does not use a browser proxy. Results can
 differ from a browser connection that uses a proxy or captive portal.
 
 ## Use
@@ -26,7 +26,7 @@ resolver comparison sends the name you entered, in plain UDP on port 53, to the
 nameservers your system already uses; it compares only whether each returns an
 answer, not which one. It does not use `/etc/hosts`, search domains or mDNS, so
 single-label local names can show a disagreement that the system resolver does
-not have. Scoped link-local nameservers are skipped. The default route check
+not have. Link-local nameservers are skipped. The default route check
 reads the main routing table only, and the certificate warning looks at the
 server certificate, not the rest of the chain. The overall result describes
 whether the destination is reachable; the default route, resolver comparison,

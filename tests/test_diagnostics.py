@@ -243,6 +243,11 @@ class CompareResolverTests(unittest.TestCase):
         event = self.compare(self.servers({}), None)
         self.assertEqual(event['detail'], 'none')
 
+    def test_missing_resolver_answer_takes_precedence_over_no_answer(self):
+        event = self.compare(self.servers({'a': 'nxdomain', 'aaaa': 'nxdomain'},
+                                          {'a': 'drop', 'aaaa': 'drop'}), False)
+        self.assertEqual(event['detail'], 'resolver_partial')
+
     def test_sockets_are_closed_when_connect_fails(self):
         opened = []
 
@@ -264,7 +269,7 @@ class CompareResolverTests(unittest.TestCase):
 class LocalChecksTests(unittest.TestCase):
     def test_resolver_file_skips_scoped_and_invalid_entries(self):
         from unittest.mock import mock_open
-        content = 'nameserver 192.0.2.1\nnameserver fe80::1%eth0\nnameserver bad\nnameserver 192.0.2.1\nnameserver 2001:db8::1\n'
+        content = 'nameserver 192.0.2.1\nnameserver fe80::1\nnameserver fe80::1%eth0\nnameserver bad\nnameserver 192.0.2.1\nnameserver 2001:db8::1\n'
         with patch('builtins.open', mock_open(read_data=content)):
             found = diagnostics.configured_resolvers()
         self.assertEqual([str(item) for item in found], ['192.0.2.1', '2001:db8::1'])
@@ -332,7 +337,6 @@ class LocalChecksTests(unittest.TestCase):
         self.assertNotIn('SECRET_TOKEN', seen)
 
     def test_blank_proxy_variable_is_ignored(self):
-        import subprocess as sp
         with patch.dict(os.environ, {'http_proxy': '   '}, clear=True), \
                 patch.object(diagnostics.subprocess, 'run', side_effect=OSError):
             events = run_and_capture(diagnostics.check_proxy)
@@ -358,13 +362,17 @@ class LocalChecksTests(unittest.TestCase):
         self.assertEqual(family_result(states, 'ipv4'), 'timeout')
 
     def test_report_with_populated_states_has_no_identifiers(self):
-        states = {stage: ('failure', diagnostics.DETAILS[stage[1]].copy().pop()) for stage in STAGES}
-        states[('global', 'proxy')] = ('info', 'proxy_env')
         for language in ('en_US.UTF-8', 'it_IT.UTF-8'):
-            with patch.dict(os.environ, {'LANGUAGE': '', 'LC_ALL': '', 'LC_MESSAGES': language, 'LANG': ''}, clear=True):
-                report = make_report(states, 8443, True, 'failure')
-            for forbidden in ('example', '192.0.2', 'eth0', 'proxy.', '://'):
-                self.assertNotIn(forbidden, report)
+            for detail_index in range(max(len(item) for item in diagnostics.DETAILS.values())):
+                states = {}
+                for stage in STAGES:
+                    details = sorted(diagnostics.DETAILS[stage[1]])
+                    status = 'info' if stage[1] == 'proxy' else 'failure'
+                    states[stage] = (status, details[detail_index % len(details)])
+                with patch.dict(os.environ, {'LANGUAGE': '', 'LC_ALL': '', 'LC_MESSAGES': language, 'LANG': ''}, clear=True):
+                    report = make_report(states, 8443, True, 'failure')
+                for forbidden in ('example', '192.0.2', 'eth0', 'proxy.', '://'):
+                    self.assertNotIn(forbidden, report)
 
 
 class LocalizationTests(unittest.TestCase):

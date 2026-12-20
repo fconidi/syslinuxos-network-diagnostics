@@ -193,7 +193,7 @@ def configured_resolvers():
                 address = ipaddress.ip_address(parts[1])
             except ValueError:
                 continue
-            if address not in found:
+            if address not in found and not address.is_link_local:
                 found.append(address)
     return found[:MAX_RESOLVERS]
 
@@ -299,14 +299,15 @@ def compare_resolvers(host, resolvers, system_answered):
                     continue
                 if len(data) < 2:
                     continue
-                entry = expected.get((sock, struct.unpack('!H', data[:2])[0]))
+                ident = struct.unpack('!H', data[:2])[0]
+                entry = expected.get((sock, ident))
                 if entry is None:
                     continue
                 index, qtype, question = entry
                 outcome = parse_dns_reply(data, question, qtype)
                 if outcome is None:
                     continue
-                del expected[(sock, struct.unpack('!H', data[:2])[0])]
+                del expected[(sock, ident)]
                 results[index][qtype] = outcome
     finally:
         for sock in sockets:
@@ -329,10 +330,10 @@ def compare_resolvers(host, resolvers, system_answered):
         flags.add(system_answered)
     if len(flags) > 1:
         emit('global', 'compare', 'failure', 'resolver_mismatch')
-    elif flags == {False}:
-        emit('global', 'compare', 'failure', 'no_answer')
     elif len(definitive) < len(resolvers):
         emit('global', 'compare', 'failure', 'resolver_partial')
+    elif flags == {False}:
+        emit('global', 'compare', 'failure', 'no_answer')
     else:
         emit('global', 'compare', 'success')
 
