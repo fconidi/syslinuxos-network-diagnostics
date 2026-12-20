@@ -1,3 +1,12 @@
+syslinuxos-network-diagnostics (0.3.0) unstable; urgency=medium
+
+  * Check the default route for each address family.
+  * Compare the configured resolvers with the system resolver result.
+  * Report when a proxy is configured, without showing its address.
+  * Warn when the server certificate expires within 14 days.
+
+ -- Franco Conidi <fconidi@gmail.com>  Sun, 20 Dec 2026 19:40:00 +0100
+
 syslinuxos-network-diagnostics (0.2.3) unstable; urgency=medium
 
   * Keep the progress count separate from the progress bar.

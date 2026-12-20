@@ -5,30 +5,46 @@ import ipaddress
 import json
 import os
 import re
+import secrets
+import select
 import socket
 import ssl
+import struct
 import subprocess
 import sys
+import time
 
 
 MAX_OUTPUT = 16384
 MAX_LINE = 1024
 DEADLINE = 25
 DNS_DEADLINE = 5
+COMPARE_DEADLINE = 2
+MAX_RESOLVERS = 3
+CERT_WARNING_SECONDS = 14 * 86400
 FAMILIES = ('ipv4', 'ipv6')
-PHASES = ('address', 'route', 'tcp', 'tls')
-STAGES = (('global', 'dns'),) + tuple(
+GLOBAL_PHASES = ('proxy', 'resolvers', 'dns', 'compare')
+PHASES = ('address', 'gateway', 'route', 'tcp', 'tls', 'cert')
+TLS_PHASES = ('tls', 'cert')
+STAGES = tuple(('global', phase) for phase in GLOBAL_PHASES) + tuple(
     (family, phase) for family in FAMILIES for phase in PHASES
 )
 STATUSES = {
     'running', 'success', 'failure', 'unavailable', 'na', 'timeout', 'skipped',
+    'info',
 }
 DETAILS = {
+    'proxy': {'no_proxy', 'proxy_env', 'proxy_system'},
+    'resolvers': {'none', 'no_resolvers'},
     'dns': {'none', 'literal', 'resolver_error', 'no_addresses'},
+    'compare': {'none', 'literal', 'no_resolvers', 'resolver_unreachable',
+                'resolver_partial', 'resolver_mismatch', 'no_answer'},
     'address': {'none', 'public', 'private', 'link_local', 'other', 'absent'},
+    'gateway': {'none', 'no_default_route', 'route_error', 'route_unavailable'},
     'route': {'none', 'route_error', 'route_unavailable'},
     'tcp': {'none', 'refused', 'unreachable', 'connection_error'},
     'tls': {'none', 'verification_error', 'handshake_error'},
+    'cert': {'none', 'expires_soon', 'cert_unreadable'},
 }
 
 
@@ -128,6 +144,158 @@ def resolve(host, port, literal):
     return selected
 
 
+def check_proxy():
+    """Report only whether a proxy is configured, never its address."""
+    for name in ('http_proxy', 'https_proxy', 'all_proxy'):
+        if os.environ.get(name) or os.environ.get(name.upper()):
+            emit('global', 'proxy', 'info', 'proxy_env')
+            return
+    for schema in ('org.gnome.system.proxy', 'org.mate.system.proxy'):
+        try:
+            result = subprocess.run(
+                ['gsettings', 'get', schema, 'mode'], capture_output=True,
+                timeout=0.5, check=False, env={'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'},
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0 and result.stdout.strip().strip(b"'") in (b'manual', b'auto'):
+            emit('global', 'proxy', 'info', 'proxy_system')
+            return
+    emit('global', 'proxy', 'info', 'no_proxy')
+
+
+def configured_resolvers():
+    """Nameservers from resolv.conf; scoped link-local addresses are skipped."""
+    found = []
+    try:
+        with open('/etc/resolv.conf', encoding='ascii', errors='ignore') as handle:
+            lines = handle.read(65536).splitlines()
+    except OSError:
+        return found
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == 'nameserver' and '%' not in parts[1]:
+            try:
+                address = ipaddress.ip_address(parts[1])
+            except ValueError:
+                continue
+            if address not in found:
+                found.append(address)
+    return found[:MAX_RESOLVERS]
+
+
+def dns_query(host, qtype, ident):
+    name = b''.join(
+        bytes([len(label)]) + label.encode('ascii')
+        for label in host.removesuffix('.').split('.')
+    ) + b'\0'
+    return struct.pack('!HHHHHH', ident, 0x0100, 1, 0, 0, 0) + name + struct.pack('!HH', qtype, 1)
+
+
+def compare_resolvers(host, resolvers, system_answered):
+    """Ask each configured resolver directly whether it can answer for the host."""
+    emit('global', 'compare', 'running')
+    sockets = []
+    expected = {}
+    state = []
+    try:
+        for index, address in enumerate(resolvers):
+            state.append({'replies': 0, 'answered': False})
+            family = socket.AF_INET if address.version == 4 else socket.AF_INET6
+            try:
+                sock = socket.socket(family, socket.SOCK_DGRAM)
+                sock.setblocking(False)
+                sock.connect((str(address), 53))
+            except OSError:
+                continue
+            sockets.append(sock)
+            for qtype in (1, 28):
+                ident = secrets.randbelow(65536)
+                try:
+                    sock.send(dns_query(host, qtype, ident))
+                except OSError:
+                    continue
+                expected[(sock, ident)] = index
+        deadline = time.monotonic() + COMPARE_DEADLINE
+        while expected:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            ready, _, _ = select.select(sockets, [], [], remaining)
+            for sock in ready:
+                try:
+                    data = sock.recv(1500)
+                except OSError:
+                    continue
+                if len(data) < 12:
+                    continue
+                ident, flags, _, answers = struct.unpack('!HHHH', data[:8])
+                index = expected.pop((sock, ident), None)
+                if index is None or not flags & 0x8000:
+                    continue
+                state[index]['replies'] += 1
+                if flags & 0xF == 0 and answers > 0:
+                    state[index]['answered'] = True
+    finally:
+        for sock in sockets:
+            sock.close()
+    responders = [item for item in state if item['replies']]
+    if not responders:
+        emit('global', 'compare', 'failure', 'resolver_unreachable')
+        return
+    flags = {item['answered'] for item in responders}
+    if system_answered is not None:
+        flags.add(system_answered)
+    if len(flags) > 1:
+        emit('global', 'compare', 'failure', 'resolver_mismatch')
+    elif flags == {False}:
+        emit('global', 'compare', 'failure', 'no_answer')
+    elif len(responders) < len(resolvers):
+        emit('global', 'compare', 'failure', 'resolver_partial')
+    else:
+        emit('global', 'compare', 'success')
+
+
+def check_gateway(family):
+    emit(family, 'gateway', 'running')
+    try:
+        result = subprocess.run(
+            ['ip', '-j', '-4' if family == 'ipv4' else '-6', 'route', 'show', 'default'],
+            capture_output=True, timeout=1, check=False,
+            env={'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'},
+        )
+    except subprocess.TimeoutExpired:
+        emit(family, 'gateway', 'timeout')
+        return
+    except OSError:
+        emit(family, 'gateway', 'unavailable', 'route_unavailable')
+        return
+    if result.returncode:
+        emit(family, 'gateway', 'failure', 'route_error')
+        return
+    try:
+        routes = json.loads(result.stdout or b'[]')
+    except (ValueError, UnicodeError):
+        routes = None
+    if not isinstance(routes, list):
+        emit(family, 'gateway', 'unavailable', 'route_unavailable')
+    elif any(isinstance(route, dict) and route.get('dst') == 'default' for route in routes):
+        emit(family, 'gateway', 'success')
+    else:
+        emit(family, 'gateway', 'failure', 'no_default_route')
+
+
+def check_certificate(family, connection):
+    emit(family, 'cert', 'running')
+    try:
+        expires = ssl.cert_time_to_seconds(connection.getpeercert()['notAfter'])
+    except (KeyError, TypeError, ValueError, OSError):
+        emit(family, 'cert', 'unavailable', 'cert_unreadable')
+        return
+    soon = expires - time.time() < CERT_WARNING_SECONDS
+    emit(family, 'cert', 'success', 'expires_soon' if soon else 'none')
+
+
 def query_route(family, address):
     emit(family, 'route', 'running')
     try:
@@ -173,18 +341,24 @@ def check_tcp_tls(family, host, port, use_tls, address, scope):
             emit(family, 'tcp', 'success')
             if not use_tls:
                 emit(family, 'tls', 'na')
+                emit(family, 'cert', 'na')
                 return
             emit(family, 'tls', 'running')
             try:
                 context = ssl.create_default_context()
-                with context.wrap_socket(connection, server_hostname=tls_server_name(host)):
-                    emit(family, 'tls', 'success')
+                secured = context.wrap_socket(connection, server_hostname=tls_server_name(host))
             except ssl.SSLCertVerificationError:
                 emit(family, 'tls', 'failure', 'verification_error')
             except TimeoutError:
                 emit(family, 'tls', 'timeout')
             except (OSError, ValueError):
                 emit(family, 'tls', 'failure', 'handshake_error')
+            else:
+                with secured:
+                    emit(family, 'tls', 'success')
+                    check_certificate(family, secured)
+                return
+            emit(family, 'cert', 'skipped')
             return
     except TimeoutError:
         emit(family, 'tcp', 'timeout')
@@ -196,25 +370,40 @@ def check_tcp_tls(family, host, port, use_tls, address, scope):
         else:
             detail = 'connection_error'
         emit(family, 'tcp', 'failure', detail)
-    emit(family, 'tls', 'skipped' if use_tls else 'na')
+    for phase in TLS_PHASES:
+        emit(family, phase, 'skipped' if use_tls else 'na')
 
 
 def diagnose(host, port, use_tls):
     literal = validate_host(host)
     if not 1 <= port <= 65535:
         raise ValueError('invalid_port')
+    resolvers = configured_resolvers()
+    if resolvers:
+        emit('global', 'resolvers', 'success')
+    else:
+        emit('global', 'resolvers', 'failure', 'no_resolvers')
     selected = resolve(host, port, literal)
+    check_proxy()
+    for family in FAMILIES:
+        check_gateway(family)
     for family in FAMILIES:
         if family in selected:
             emit(family, 'address', 'success', address_class(selected[family][0]))
         else:
             status = 'na' if literal is not None else 'unavailable'
             emit(family, 'address', status, 'absent')
-            for phase in PHASES[1:]:
-                emit(family, phase, 'na' if status == 'na' or phase == 'tls' and not use_tls else 'skipped')
+            for phase in PHASES[2:]:
+                emit(family, phase, 'na' if status == 'na' or phase in TLS_PHASES and not use_tls else 'skipped')
     for family, (address, scope) in selected.items():
         query_route(family, address)
         check_tcp_tls(family, host, port, use_tls, address, scope)
+    if literal is not None:
+        emit('global', 'compare', 'na', 'literal')
+    elif not resolvers:
+        emit('global', 'compare', 'skipped', 'no_resolvers')
+    else:
+        compare_resolvers(host, resolvers, bool(selected))
     print('{"done":true}', flush=True)
 
 

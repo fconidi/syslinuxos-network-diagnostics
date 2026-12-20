@@ -45,6 +45,23 @@ STRINGS = {
     'route': ('Route lookup', 'Ricerca route'),
     'tcp': ('TCP connection', 'Connessione TCP'),
     'tls': ('TLS verification', 'Verifica TLS'),
+    'proxy': ('Proxy configuration', 'Configurazione proxy'),
+    'resolvers': ('Configured resolvers', 'Resolver configurati'),
+    'compare': ('Resolver comparison', 'Confronto resolver'),
+    'gateway': ('Default route', 'Route predefinita'),
+    'cert': ('Certificate expiry', 'Scadenza certificato'),
+    'info': ('Information', 'Informazione'),
+    'no_proxy': ('No proxy configured', 'Nessun proxy configurato'),
+    'proxy_env': ('Proxy set in the environment (not used by this test)', 'Proxy impostato nell\'ambiente (non usato da questo test)'),
+    'proxy_system': ('System proxy enabled (not used by this test)', 'Proxy di sistema attivo (non usato da questo test)'),
+    'no_resolvers': ('No nameserver found in the system configuration', 'Nessun nameserver nella configurazione di sistema'),
+    'resolver_unreachable': ('No configured resolver answered', 'Nessun resolver configurato ha risposto'),
+    'resolver_partial': ('Some configured resolvers did not answer', 'Alcuni resolver configurati non hanno risposto'),
+    'resolver_mismatch': ('Resolvers disagree on whether the name exists', 'I resolver non concordano sull\'esistenza del nome'),
+    'no_answer': ('No resolver returned an address', 'Nessun resolver ha restituito un indirizzo'),
+    'no_default_route': ('No default route', 'Nessuna route predefinita'),
+    'expires_soon': ('Certificate expires within 14 days', 'Il certificato scade entro 14 giorni'),
+    'cert_unreadable': ('Certificate expiry could not be read', 'Scadenza del certificato non leggibile'),
     'result': ('Result', 'Esito'),
     'family': ('Address family', 'Famiglia di indirizzi'),
     'stage': ('Check', 'Controllo'),
@@ -64,8 +81,8 @@ STRINGS = {
     'connection_error': ('Other connection error', 'Altro errore di connessione'),
     'verification_error': ('Certificate verification failed', 'Verifica del certificato fallita'),
     'handshake_error': ('TLS handshake failed', 'Handshake TLS fallito'),
-    'limitations': ('Only the first returned IPv4 and IPv6 addresses are checked. Other addresses are untested. Route lookup reflects the local routing context. Proxy settings or a captive portal can make browser results differ. A timeout does not identify its cause.',
-                    'Vengono verificati solo il primo indirizzo IPv4 e il primo IPv6 restituiti. Gli altri indirizzi non vengono provati. La ricerca route riflette il contesto di routing locale. Proxy o captive portal possono produrre esiti diversi nel browser. Un timeout non identifica la causa.'),
+    'limitations': ('Only the first returned IPv4 and IPv6 addresses are checked. Other addresses are untested. Route lookup reflects the local routing context. The resolver comparison only checks whether each configured resolver returns an answer, not which one. Proxy settings or a captive portal can make browser results differ. A timeout does not identify its cause.',
+                    'Vengono verificati solo il primo indirizzo IPv4 e il primo IPv6 restituiti. Gli altri indirizzi non vengono provati. La ricerca route riflette il contesto di routing locale. Il confronto dei resolver verifica solo se ciascun resolver configurato restituisce una risposta, non quale. Proxy o captive portal possono produrre esiti diversi nel browser. Un timeout non identifica la causa.'),
     'privacy': ('This Markdown report excludes destination identifiers, local interface details and raw error messages.',
                 'Questo rapporto Markdown esclude gli identificatori della destinazione, i dettagli delle interfacce locali e i messaggi di errore grezzi.'),
     'clipboard_warning': ('Other applications or clipboard managers can retain copied text.',
@@ -100,10 +117,12 @@ def describe(status, detail='none'):
 
 
 def family_result(states, family):
-    address, route, tcp, tls = (states[(family, phase)][0] for phase in ('address', 'route', 'tcp', 'tls'))
+    address, route, tcp, tls, cert = (
+        states[(family, phase)][0] for phase in ('address', 'route', 'tcp', 'tls', 'cert')
+    )
     if address != 'success':
         return address
-    if 'cancelled' in (route, tcp, tls):
+    if 'cancelled' in (route, tcp, tls, cert):
         return 'cancelled'
     if 'timeout' in (tcp, tls) or (route == 'timeout' and tcp == 'skipped'):
         return 'timeout'
@@ -111,9 +130,9 @@ def family_result(states, family):
         return 'partial'
     if 'failure' in (tcp, tls):
         return 'failure'
-    if 'running' in (route, tcp, tls):
+    if 'running' in (route, tcp, tls, cert):
         return 'running'
-    if 'pending' in (route, tcp, tls):
+    if 'pending' in (route, tcp, tls, cert):
         return 'pending'
     if tcp == 'success' and tls in ('success', 'na'):
         return 'success' if route == 'success' else 'partial'
@@ -146,10 +165,13 @@ def make_report(states, port, use_tls, outcome):
              f'- {tr("port")} — {int(port)}',
              f'- {tr("use_tls")} — {tr("enabled" if use_tls else "disabled")}',
              f'- {tr("result")} — {tr(outcome)}', '',
-             f'## {tr("global")}', '', describe(*states[('global', 'dns')]), '']
+             f'## {tr("global")}', '']
+    for phase in ('proxy', 'resolvers', 'dns', 'compare'):
+        lines.append(f'- {tr(phase)} — {describe(*states[("global", phase)])}')
+    lines.append('')
     for family in ('ipv4', 'ipv6'):
         lines.extend([f'## {tr(family)}', '', f'{tr("result")} — {tr(family_result(states, family))}', ''])
-        for phase in ('address', 'route', 'tcp', 'tls'):
+        for phase in ('address', 'gateway', 'route', 'tcp', 'tls', 'cert'):
             lines.append(f'- {tr(phase)} — {describe(*states[(family, phase)])}')
         lines.append('')
     lines.extend([tr('limitations'), ''])

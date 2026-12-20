@@ -18,7 +18,7 @@ gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
-from diagnostics import DEADLINE, DNS_DEADLINE, FAMILIES, MAX_LINE, MAX_OUTPUT, PHASES, STAGES, parse_event, validate_host
+from diagnostics import DEADLINE, DNS_DEADLINE, FAMILIES, GLOBAL_PHASES, MAX_LINE, MAX_OUTPUT, PHASES, STAGES, TLS_PHASES, parse_event, validate_host
 from messages import describe, family_result, make_report, overall_result, tr
 
 
@@ -26,7 +26,7 @@ class DiagnosticWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title=tr('title'))
         self.set_border_width(22)
-        self.set_default_size(760, 650)
+        self.set_default_size(780, 760)
         self.connect('delete-event', self.on_close)
         self.connect('destroy', Gtk.main_quit)
         self.process = None
@@ -161,13 +161,15 @@ class DiagnosticWindow(Gtk.Window):
             header = Gtk.Label(label=tr(family), xalign=0)
             header.get_style_context().add_class('diagnostics-column-header')
             self.table.attach(header, column, 0, 1, 1)
-        dns_heading = Gtk.Label(label=tr('dns'), xalign=0)
-        dns_heading.get_style_context().add_class('diagnostics-row-label')
-        self.table.attach(dns_heading, 0, 1, 1, 1)
-        dns = self.result_label()
-        self.table.attach(dns, 1, 1, 2, 1)
-        self.result_labels[('global', 'dns')] = dns
-        for row, phase in enumerate(PHASES, 2):
+        for row, phase in enumerate(GLOBAL_PHASES, 1):
+            row_label = Gtk.Label(label=tr(phase), xalign=0)
+            row_label.get_style_context().add_class('diagnostics-row-label')
+            self.table.attach(row_label, 0, row, 1, 1)
+            label = self.result_label()
+            self.table.attach(label, 1, row, 2, 1)
+            self.result_labels[('global', phase)] = label
+        first_family_row = len(GLOBAL_PHASES) + 1
+        for row, phase in enumerate(PHASES, first_family_row):
             row_label = Gtk.Label(label=tr(phase), xalign=0)
             row_label.get_style_context().add_class('diagnostics-row-label')
             self.table.attach(row_label, 0, row, 1, 1)
@@ -175,12 +177,13 @@ class DiagnosticWindow(Gtk.Window):
                 label = self.result_label()
                 self.table.attach(label, column, row, 1, 1)
                 self.result_labels[(family, phase)] = label
+        result_row = first_family_row + len(PHASES)
         result_heading = Gtk.Label(label=tr('result'), xalign=0)
         result_heading.get_style_context().add_class('diagnostics-row-label')
-        self.table.attach(result_heading, 0, 6, 1, 1)
+        self.table.attach(result_heading, 0, result_row, 1, 1)
         for column, family in enumerate(FAMILIES, 1):
             label = self.result_label()
-            self.table.attach(label, column, 6, 1, 1)
+            self.table.attach(label, column, result_row, 1, 1)
             self.family_labels[family] = label
         outer.pack_start(results_panel, True, True, 0)
 
@@ -381,7 +384,7 @@ class DiagnosticWindow(Gtk.Window):
                     self.states[stage] = (outcome, 'none')
                 elif status == 'pending':
                     state = 'cancelled' if outcome == 'cancelled' else 'skipped'
-                    if stage[1] == 'tls' and not self.run_tls:
+                    if stage[1] in TLS_PHASES and not self.run_tls:
                         state = 'na'
                     self.states[stage] = (state, 'none')
         self.outcome = message or outcome

@@ -1,4 +1,4 @@
-.TH SYSLINUXOS-NETWORK-DIAGNOSTICS 1 "19 December 2026" "SysLinuxOS Network Diagnostics 0.2.3" "User Commands"
+.TH SYSLINUXOS-NETWORK-DIAGNOSTICS 1 "20 December 2026" "SysLinuxOS Network Diagnostics 0.3.0" "User Commands"
 .SH NAME
 syslinuxos-network-diagnostics \- inspect DNS, routing, TCP and TLS connectivity
 .SH SYNOPSIS
@@ -6,9 +6,12 @@ syslinuxos-network-diagnostics \- inspect DNS, routing, TCP and TLS connectivity
 .SH DESCRIPTION
 .B syslinuxos-network-diagnostics
 opens a graphical tool for checking one hostname or IP address and port.
-It reports the system resolver result, selected route, TCP connection and
-optional TLS certificate verification for at most one IPv4 and one IPv6
-address.
+It reports the system resolver result, the default route, the selected route,
+TCP connection and optional TLS certificate verification for at most one IPv4
+and one IPv6 address. It also compares the nameservers listed in
+\fI/etc/resolv.conf\fR by asking each one directly whether it can answer for
+the name, reports whether a proxy is configured, and warns when the server
+certificate expires within 14 days.
 .PP
 The app does not change network settings, use a browser proxy, or require
 administrator privileges. TLS certificate verification is not bypassed.
@@ -21,7 +24,9 @@ setting, address class and normalized check results. The app does not keep a
 report history or send reports to a service.
 .SH LIMITATIONS
 Only the first returned IPv4 and IPv6 addresses are checked. Other addresses
-are untested. Route lookup reflects the local routing context. Proxy settings
+are untested. The resolver comparison checks only whether each resolver returns
+an answer, not which one. Proxy detection reads the environment and the desktop
+proxy mode and does not test the proxy. Route lookup reflects the local routing context. Proxy settings
 or a captive portal can make browser results differ. A timeout does not
 identify its cause.
 .SH AUTHOR

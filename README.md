@@ -17,6 +17,14 @@ checkbox. Select **Start diagnostics** to run the checks. The app tests at most
 one IPv4 and one IPv6 address returned by the system resolver. Other returned
 addresses are not tested.
 
+Besides the connection checks, the app reports whether a default route exists
+for each address family, asks every nameserver from `/etc/resolv.conf` (up to
+three) directly whether it can answer for the name and compares that with the
+system resolver, reports whether a proxy is configured (without showing its
+address), and warns when the server certificate expires within 14 days. The
+resolver comparison sends the name you entered to the nameservers your system
+already uses; it compares only whether each returns an answer, not which one.
+
 The result shows each phase separately. A DNS lookup failure does not identify
 which resolver component failed. A TCP timeout does not identify whether the
 cause is the destination, a filter or the route. TLS verification remains
