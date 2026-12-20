@@ -124,7 +124,7 @@ def family_result(states, family):
         return address
     if 'cancelled' in (route, tcp, tls, cert):
         return 'cancelled'
-    if 'timeout' in (tcp, tls) or (route == 'timeout' and tcp == 'skipped'):
+    if 'timeout' in (tcp, tls, cert) or (route == 'timeout' and tcp == 'skipped'):
         return 'timeout'
     if tcp == 'success' and tls == 'failure':
         return 'partial'

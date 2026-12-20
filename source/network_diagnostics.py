@@ -26,7 +26,7 @@ class DiagnosticWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title=tr('title'))
         self.set_border_width(22)
-        self.set_default_size(780, 760)
+        self.set_default_size(780, 720)
         self.connect('delete-event', self.on_close)
         self.connect('destroy', Gtk.main_quit)
         self.process = None
@@ -151,7 +151,12 @@ class DiagnosticWindow(Gtk.Window):
 
         self.table = Gtk.Grid(column_spacing=24, row_spacing=12)
         self.table.get_style_context().add_class('diagnostics-table')
-        results_panel.pack_start(self.table, True, True, 0)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(220)
+        scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        scroller.add(self.table)
+        results_panel.pack_start(scroller, True, True, 0)
         self.result_labels = {}
         self.family_labels = {}
         stage_heading = Gtk.Label(label=tr('stage'), xalign=0)
@@ -293,7 +298,7 @@ class DiagnosticWindow(Gtk.Window):
         for stage, label in self.result_labels.items():
             state, detail = self.states[stage]
             label.set_text(describe(state, detail))
-            self.set_status_style(label, state)
+            self.set_status_style(label, 'partial' if detail == 'expires_soon' else state)
         for family, label in self.family_labels.items():
             result = family_result(self.states, family)
             label.set_text(tr(result))

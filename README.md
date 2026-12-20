@@ -22,8 +22,15 @@ for each address family, asks every nameserver from `/etc/resolv.conf` (up to
 three) directly whether it can answer for the name and compares that with the
 system resolver, reports whether a proxy is configured (without showing its
 address), and warns when the server certificate expires within 14 days. The
-resolver comparison sends the name you entered to the nameservers your system
-already uses; it compares only whether each returns an answer, not which one.
+resolver comparison sends the name you entered, in plain UDP on port 53, to the
+nameservers your system already uses; it compares only whether each returns an
+answer, not which one. It does not use `/etc/hosts`, search domains or mDNS, so
+single-label local names can show a disagreement that the system resolver does
+not have. Scoped link-local nameservers are skipped. The default route check
+reads the main routing table only, and the certificate warning looks at the
+server certificate, not the rest of the chain. The overall result describes
+whether the destination is reachable; the default route, resolver comparison,
+proxy and certificate lines are additional information.
 
 The result shows each phase separately. A DNS lookup failure does not identify
 which resolver component failed. A TCP timeout does not identify whether the
